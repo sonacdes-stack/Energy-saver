@@ -1,14 +1,17 @@
 {
-  "name": "green-housekeeper",
-  "version": "1.0.0",
+  "name": "energy-saver",
+  "version": "1.1.0",
   "private": true,
-  "description": "Cleans stale caches and logs, and sleeps the PC when it is idle, to save energy and disk wear.",
+  "description": "Cleans stale caches and logs, sleeps the PC when idle, and eases CPU load to save energy and reduce heat.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "clean": "node cli.js",
     "clean:apply": "node cli.js --apply",
-    "wake": "node wake-relay.js"
+    "wake": "node wake-relay.js",
+    "cpu": "node cpu-cli.js",
+    "cpu:apply": "node cpu-cli.js --apply",
+    "cpu:restore": "node cpu-cli.js --restore"
   },
   "license": "UNLICENSED"
 }

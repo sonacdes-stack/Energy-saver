@@ -30,5 +30,12 @@
   "schedule": {
     "enabled": true,
     "time": "03:00"
+  },
+  "cpuOptimizer": {
+    "enabled": false,
+    "loadPct": 80,
+    "restoreBelowLoad": 40,
+    "procMinPct": 10,
+    "lowerNames": ["Teams", "OneDrive", "Discord", "msedge", "chrome"]
   }
 }

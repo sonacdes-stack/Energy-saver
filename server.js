@@ -1,5 +1,5 @@
 'use strict';
-// Green Housekeeper: LAN web app for the stale-cache cleaner and the idle-sleep manager.
+// Energy Saver: LAN web app for the stale-cache cleaner, idle-sleep manager and CPU optimizer.
 // Run:  set GREEN_TOKEN, then  node server.js  (see README.md)
 
 const http = require('http');
@@ -8,6 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { loadConfig, scanAndClean } = require('./lib/cleaner');
 const idle = require('./lib/idle');
+const optimizer = require('./lib/optimizer');
 
 const ROOT = __dirname;
 const cfg = loadConfig(ROOT);
@@ -28,6 +29,8 @@ let lastWebActivity = Date.now();
 let cleaning = false;
 let lastCleanup = null;
 let lastScheduledDay = null;
+let cpuBusy = false;
+let cpuHighChecks = 0;
 
 function log(msg) {
   console.log(new Date().toISOString(), msg);
@@ -153,6 +156,33 @@ async function maybeScheduledClean() {
   await runClean(true);
 }
 
+// Runs the CPU optimizer once at a time. apply=false only reports what it would do.
+async function runCpu(apply) {
+  if (cpuBusy) return null;
+  cpuBusy = true;
+  try {
+    const report = await optimizer.run(ROOT, cfg.cpuOptimizer, { apply });
+    if (report.lowered.length || report.restored.length) {
+      log(`cpu: lowered ${report.lowered.length}, restored ${report.restored.length} (load ${report.load}%)`);
+    }
+    return report;
+  } finally {
+    cpuBusy = false;
+  }
+}
+
+// Automatic mode: act only after two checks in a row see high load, so short spikes are ignored.
+async function maybeCpuOptimize() {
+  if (!cfg.cpuOptimizer || !cfg.cpuOptimizer.enabled || cpuBusy) return;
+  // Look first (dry run), then act only if the look shows something to do.
+  const probe = await runCpu(false);
+  if (!probe) return;
+  cpuHighChecks = probe.load >= cfg.cpuOptimizer.loadPct ? cpuHighChecks + 1 : 0;
+  const shouldLower = cpuHighChecks >= 2 && probe.wouldLower.length > 0;
+  const shouldRestore = probe.restored.length > 0;
+  if (shouldLower || shouldRestore) await runCpu(true);
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
 
@@ -216,6 +246,26 @@ async function handle(req, res) {
     if (!report) return json(res, 409, { error: 'A cleanup is already running.' });
     return json(res, 200, report);
   }
+  if (req.method === 'GET' && url.pathname === '/api/cpu') {
+    const report = await runCpu(false);
+    if (!report) return json(res, 409, { error: 'A CPU check is already running.' });
+    return json(res, 200, report);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/cpu/apply') {
+    const body = await readBody(req);
+    const report = await runCpu(body.apply === true);
+    if (!report) return json(res, 409, { error: 'A CPU check is already running.' });
+    return json(res, 200, report);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/cpu/restore') {
+    if (cpuBusy) return json(res, 409, { error: 'A CPU check is already running.' });
+    cpuBusy = true;
+    try {
+      return json(res, 200, await optimizer.restoreAll(ROOT));
+    } finally {
+      cpuBusy = false;
+    }
+  }
   if (req.method === 'POST' && url.pathname === '/api/sleep') return sleepNow(res);
 
   return json(res, 404, { error: 'Not found.' });
@@ -230,7 +280,8 @@ const server = http.createServer((req, res) => {
 
 setInterval(() => maybeSleep().catch((e) => log(e.message)), 60 * 1000);
 setInterval(() => maybeScheduledClean().catch((e) => log(e.message)), 60 * 1000);
+setInterval(() => maybeCpuOptimize().catch((e) => log(`cpu: ${e.message}`)), 2 * 60 * 1000);
 
 server.listen(PORT, HOST, () => {
-  log(`Green Housekeeper on http://${HOST}:${PORT}  (sleep test mode: ${SLEEP_DISABLED})`);
+  log(`Energy Saver on http://${HOST}:${PORT}  (sleep test mode: ${SLEEP_DISABLED})`);
 });

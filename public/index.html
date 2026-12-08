@@ -53,6 +53,14 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;background:var(--b
     </div>
 
     <div class="card">
+      <h3 style="margin:0 0 6px">CPU optimizer</h3>
+      <p class="muted">Lowers the priority of listed busy programs while the CPU is heavily loaded, so less power and heat are used. Nothing is stopped or killed, and priorities are restored when the load drops.</p>
+      <button id="cpuCheck">Check CPU now</button>
+      <button id="cpuApply" class="primary">Lower busy programs now</button>
+      <button id="cpuRestore">Restore all priorities</button>
+    </div>
+
+    <div class="card">
       <h3 style="margin:0 0 6px">Power</h3>
       <p class="muted">Sleep puts the PC to sleep now. Wake it from another device with the wake relay.</p>
       <button id="sleep" class="danger">Sleep PC now</button>
@@ -153,6 +161,28 @@ $('sleep').onclick = async () => {
     $('out').textContent = e.message;
   }
 };
+
+function renderCpu(r) {
+  const procs = r.topProcesses.map((p) => p.name + ' ' + p.pct + '% (' + p.priority + ')').join('\n');
+  const changes = [];
+  if (r.wouldLower.length) changes.push('Would lower: ' + r.wouldLower.map((p) => p.name).join(', '));
+  if (r.lowered.length) changes.push('Lowered: ' + r.lowered.map((p) => p.name).join(', '));
+  if (r.restored.length) changes.push('Restored: ' + r.restored.map((p) => p.name).join(', '));
+  if (r.stillLowered.length) changes.push('Currently lowered: ' + r.stillLowered.map((p) => p.name).join(', '));
+  $('out').textContent = 'CPU load: ' + r.load + '% (lower above ' + r.lowerAt + '%, restore below ' + r.restoreBelow + '%)\n'
+    + (changes.length ? changes.join('\n') : 'No changes needed.') + '\n\nBusiest processes:\n' + procs;
+}
+
+$('cpuCheck').onclick = () => api('/api/cpu').then(renderCpu).catch((e) => ($('out').textContent = e.message));
+
+$('cpuApply').onclick = () => {
+  if (!confirm('Lower the priority of busy listed programs now?')) return;
+  api('/api/cpu/apply', 'POST', { apply: true }).then(renderCpu).catch((e) => ($('out').textContent = e.message));
+};
+
+$('cpuRestore').onclick = () => api('/api/cpu/restore', 'POST', {})
+  .then((r) => ($('out').textContent = 'Restored ' + r.count + ' program(s).'))
+  .catch((e) => ($('out').textContent = e.message));
 
 $('logout').onclick = async () => {
   await api('/logout', 'POST', {}).catch(() => {});

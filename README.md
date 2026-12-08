@@ -1,11 +1,23 @@
-# Green Housekeeper
+# Energy Saver
 
-Two jobs in one small Node app, with a LAN web page you can use from the iPad:
+Three jobs in one small Node app, with a LAN web page you can use from the iPad:
 
 1. **Stale cache and log cleaner.** Deletes old temp files, old npm logs, and rotated logs. Runs on a daily schedule, or on demand from the page or the command line. It shows a preview before anything is deleted.
 2. **Idle-sleep manager.** When the PC has had no keyboard or mouse input and no web activity for a set time, and no keep-awake programs (like `ffmpeg`) are running, it puts the PC to sleep. A separate wake relay on an always-on device brings it back with a button.
+3. **CPU optimizer.** When the whole CPU stays heavily loaded, it lowers the priority of busy programs you list (like Teams or OneDrive), so they stop competing with other work. Lower CPU use means less power and less heat. It never stops or kills anything, and it restores priorities when the load drops. Automatic mode is off by default.
 
-The environmental benefit: a desktop left idle all night draws power for nothing, and stale caches and logs waste disk space and write cycles.
+The environmental benefit: a desktop left idle all night draws power for nothing, stale caches and logs waste disk space and write cycles, and sustained CPU load draws power and heats the machine.
+
+## CPU optimizer
+
+- Check first: `node cpu-cli.js` shows the load, the busiest processes, and what would be lowered. Nothing changes.
+- Lower now: `node cpu-cli.js --apply` (or **Lower busy programs now** on the page).
+- Restore: `node cpu-cli.js --restore` (or **Restore all priorities**). Every change is recorded in `data/cpu-state.json`.
+- Automatic: set `cpuOptimizer.enabled` to `true` in `config.json`. The server checks every two minutes and acts only after two high-load checks in a row.
+
+Settings (in `cpuOptimizer`): `loadPct` (lower when total load is at or above this, default 80), `restoreBelowLoad` (restore below this, default 40), `procMinPct` (only programs using at least this share of the CPU, default 10), and `lowerNames` (program names to consider, without `.exe`). Only programs in `lowerNames` are ever touched, and only ones at Normal or higher priority.
+
+Limits: Windows may refuse to change priority for some system or elevated programs; those are skipped and reported as not lowered. Temperature is not read directly; lower load is the lever used.
 
 ## Setup (Windows)
 
