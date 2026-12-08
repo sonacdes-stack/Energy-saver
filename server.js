@@ -22,6 +22,10 @@ if (TOKEN.length < 8) {
   console.error('Set GREEN_TOKEN to a password of at least 8 characters before starting.');
   process.exit(1);
 }
+if (cfg.schedule && cfg.schedule.enabled && !/^\d{1,2}:\d{2}$/.test(String(cfg.schedule.time || ''))) {
+  console.error('schedule.time in config.json must look like 03:00.');
+  process.exit(1);
+}
 
 const sessions = new Set();
 const failures = new Map(); // ip -> { count, lockedUntil }
@@ -31,6 +35,7 @@ let lastCleanup = null;
 let lastScheduledDay = null;
 let cpuBusy = false;
 let cpuHighChecks = 0;
+let lastTick = Date.now();
 
 function log(msg) {
   console.log(new Date().toISOString(), msg);
@@ -124,6 +129,15 @@ async function status(res) {
 
 // Called every minute. Sleeps the PC only when nothing is running and nobody has used it for long enough.
 async function maybeSleep() {
+  // Windows' idle timer keeps counting while the PC sleeps, so right after a wake (for example
+  // from the wake relay) it looks idle for hours and would go straight back to sleep. A big gap
+  // between ticks means we just woke up: count that as activity to give a full idle period.
+  const now = Date.now();
+  if (now - lastTick > 3 * 60 * 1000) {
+    log('PC woke up, restarting the idle timer');
+    lastWebActivity = now;
+  }
+  lastTick = now;
   if (!cfg.idleSleep.enabled) return;
   let pc;
   try {
@@ -148,7 +162,9 @@ async function maybeSleep() {
 async function maybeScheduledClean() {
   if (!cfg.schedule.enabled || cleaning) return;
   const now = new Date();
-  const [h, m] = cfg.schedule.time.split(':').map(Number);
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(cfg.schedule.time || ''));
+  if (!match) return;
+  const [h, m] = [Number(match[1]), Number(match[2])];
   const day = now.toDateString();
   if (now.getHours() * 60 + now.getMinutes() < h * 60 + m || day === lastScheduledDay) return;
   lastScheduledDay = day;

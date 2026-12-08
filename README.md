@@ -25,7 +25,7 @@ Requires Node.js 18 or newer. No npm install is needed; there are no dependencie
 
 1. Copy the example config and edit the paths to match your machine:
    ```powershell
-   cd C:\Users\nachi\builder\green-housekeeper
+   cd C:\Users\nachi\energy-saver
    copy config.example.json config.json
    ```
 2. Start the web app with a password of at least 8 characters:
@@ -83,9 +83,10 @@ Environment variables: `PORT` (default 8090), `HOST` (default `0.0.0.0`; use `12
 - The cleaner is a dry run unless you explicitly apply it. The web page asks for confirmation before deleting.
 - It never follows symbolic links, refuses broad paths such as `C:\`, and skips files that another program has locked.
 - Every applied run is logged to `data/cleanup-log.jsonl`.
-- Sign-in uses a random session cookie (HttpOnly, SameSite=Strict). Five wrong passwords lock that address out for five minutes.
+- Sign-in uses a random session cookie (HttpOnly, SameSite=Strict). Five wrong passwords lock that address out for five minutes. The wake relay has the same lockout.
 - Requests from other websites are refused.
 - Sleep only happens after both the PC and the web app have been idle for `minutes`, and never while a cleanup is running or a keep-awake program is running.
+- After the PC wakes (for example from the wake relay), the idle timer starts again, so it stays awake for at least `minutes`.
 - Set `GREEN_SLEEP_DISABLED=1` to test the sleep logic without sleeping the PC. The server then logs what it would have done.
 
 ## Limits

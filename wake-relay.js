@@ -24,6 +24,12 @@ function tokenMatches(given) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+const failures = new Map(); // ip -> { count, lockedUntil }
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
 function magicPacket() {
   const mac = Buffer.from(MAC.replace(/[:-]/g, ''), 'hex');
   const packet = Buffer.alloc(102, 0xff); // 6 bytes of 0xFF, then the MAC repeated 16 times
@@ -65,9 +71,13 @@ function readForm(req) {
     let data = '';
     req.on('data', (c) => {
       data += c;
-      if (data.length > 4096) req.destroy();
+      if (data.length > 4096) {
+        req.destroy();
+        resolve(new URLSearchParams());
+      }
     });
     req.on('end', () => resolve(new URLSearchParams(data)));
+    req.on('error', () => resolve(new URLSearchParams()));
   });
 }
 
@@ -77,17 +87,29 @@ const server = http.createServer(async (req, res) => {
     return res.end(PAGE);
   }
   if (req.method === 'POST' && req.url === '/wake') {
+    const ip = req.socket.remoteAddress;
+    const f = failures.get(ip) || { count: 0, lockedUntil: 0 };
+    if (Date.now() < f.lockedUntil) {
+      res.writeHead(429, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end('<p>Too many wrong passwords. Wait a few minutes. <a href="/">Back</a></p>');
+    }
     const form = await readForm(req);
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     if (!tokenMatches(form.get('token'))) {
+      if (++f.count >= 5) {
+        f.lockedUntil = Date.now() + 5 * 60 * 1000;
+        f.count = 0;
+      }
+      failures.set(ip, f);
       return res.end('<p>Wrong password. <a href="/">Back</a></p>');
     }
+    failures.delete(ip);
     try {
       await sendWake();
       console.log(new Date().toISOString(), 'magic packet sent');
       return res.end('<p>Wake signal sent. The PC should start in about 30 seconds. <a href="/">Back</a></p>');
     } catch (e) {
-      return res.end(`<p>Could not send the signal: ${e.message}</p>`);
+      return res.end(`<p>Could not send the signal: ${escapeHtml(e.message)}</p>`);
     }
   }
   res.writeHead(404);
