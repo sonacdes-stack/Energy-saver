@@ -1,0 +1,34 @@
+{
+  "targets": [
+    {
+      "name": "Windows temp files",
+      "path": "%TEMP%",
+      "olderThanDays": 7,
+      "recursive": true,
+      "match": ".*"
+    },
+    {
+      "name": "npm log files",
+      "path": "%APPDATA%\\npm-cache\\_logs",
+      "olderThanDays": 14,
+      "recursive": false,
+      "match": "\\.log$"
+    },
+    {
+      "name": "Rotated remote-dev logs",
+      "path": "C:\\Users\\nachi\\builder\\remote-dev",
+      "olderThanDays": 30,
+      "recursive": true,
+      "match": "\\.log\\.\\d+(\\.gz)?$"
+    }
+  ],
+  "idleSleep": {
+    "enabled": true,
+    "minutes": 30,
+    "keepAwakeProcesses": ["ffmpeg", "HandBrakeCLI"]
+  },
+  "schedule": {
+    "enabled": true,
+    "time": "03:00"
+  }
+}

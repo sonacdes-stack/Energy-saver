@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Green Housekeeper</title>
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--ink:#1d2a1f;--muted:#66756a;--green:#2f7d3a;--warn:#b7791f;--line:#dfe5df}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#121712;--card:#1c241d;--ink:#e6efe7;--muted:#9bb0a0;--green:#5fb36b;--warn:#e0a84a;--line:#2a352b}}
+:root[data-theme="dark"]{--bg:#121712;--card:#1c241d;--ink:#e6efe7;--muted:#9bb0a0;--green:#5fb36b;--warn:#e0a84a;--line:#2a352b}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,sans-serif;padding:16px;padding-bottom:40px}
+main{max-width:560px;margin:0 auto}
+h1{font-size:22px;margin:8px 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.muted{color:var(--muted);font-size:14px}
+button{font:inherit;font-size:17px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;margin-top:10px}
+button.primary{background:var(--green);border-color:var(--green);color:#fff}
+button.danger{background:var(--warn);border-color:var(--warn);color:#fff}
+input{font:inherit;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--line);width:100%;box-sizing:border-box;background:var(--card);color:var(--ink)}
+pre{white-space:pre-wrap;word-break:break-word;font-size:13px;background:var(--bg);border-radius:10px;padding:10px;margin:10px 0 0;max-height:320px;overflow:auto}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <section id="login" class="card hidden">
+    <h1>Green Housekeeper</h1>
+    <p class="muted">Enter the password set in GREEN_TOKEN.</p>
+    <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+    <button id="loginBtn" class="primary">Sign in</button>
+    <p id="loginMsg" class="muted"></p>
+  </section>
+
+  <section id="app" class="hidden">
+    <h1>Green Housekeeper</h1>
+
+    <div class="card">
+      <div class="row"><span>PC idle time</span><strong id="pcIdle">-</strong></div>
+      <div class="row"><span>Web idle time</span><strong id="webIdle">-</strong></div>
+      <div class="row"><span>Keep-awake programs running</span><strong id="busy">-</strong></div>
+      <div class="row"><span>Sleep after idle</span><strong id="sleepCfg">-</strong></div>
+      <div class="row"><span>Last cleanup</span><strong id="last">-</strong></div>
+      <button id="refresh">Refresh status</button>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 6px">Cache and log cleanup</h3>
+      <p class="muted" id="targets"></p>
+      <button id="dry">Preview cleanup (nothing deleted)</button>
+      <button id="clean" class="danger">Clean now</button>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 6px">Power</h3>
+      <p class="muted">Sleep puts the PC to sleep now. Wake it from another device with the wake relay.</p>
+      <button id="sleep" class="danger">Sleep PC now</button>
+    </div>
+
+    <div class="card">
+      <pre id="out">Ready.</pre>
+      <button id="logout">Sign out</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle('hidden', !on);
+const fmt = (s) => (s == null ? 'unknown' : s < 60 ? s + 's' : s < 3600 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h');
+const mb = (b) => (b / 1048576).toFixed(1) + ' MB';
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { showLogin(); throw new Error('Sign in first.'); }
+  if (!r.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+function showLogin() {
+  show('app', false);
+  show('login', true);
+}
+
+async function refresh() {
+  const s = await api('/api/status');
+  $('pcIdle').textContent = fmt(s.pcIdleSec);
+  $('webIdle').textContent = fmt(s.webIdleSec);
+  $('busy').textContent = s.busy.length ? s.busy.join(', ') : 'none';
+  $('sleepCfg').textContent = s.idleSleep.enabled
+    ? s.idleSleep.afterMinutes + ' min' + (s.idleSleep.testMode ? ' (test mode)' : '')
+    : 'off';
+  $('last').textContent = s.lastCleanup
+    ? new Date(s.lastCleanup.at).toLocaleString() + ' (' + (s.lastCleanup.apply ? 'deleted' : 'preview') + ')'
+    : 'never';
+  if (s.error) $('out').textContent = 'Idle check error: ' + s.error;
+}
+
+function renderReport(r) {
+  const lines = r.targets.map((t) => {
+    const count = r.apply ? t.deleted : t.matchedFiles;
+    const size = r.apply ? t.freedBytes : t.matchedBytes;
+    const note = t.missing ? ' (folder not found)' : t.errors.length ? ' ' + t.errors.join('; ') : '';
+    return t.name + ': ' + count + ' files, ' + mb(size) + note;
+  });
+  const total = r.apply
+    ? 'Deleted ' + r.totalFiles + ' files, freed ' + mb(r.totalBytes) + '.'
+    : 'Preview: ' + r.totalFiles + ' files (' + mb(r.totalBytes) + ') would be deleted.';
+  $('out').textContent = lines.join('\n') + '\n\n' + total;
+}
+
+$('loginBtn').onclick = async () => {
+  $('loginMsg').textContent = '';
+  try {
+    await api('/login', 'POST', { token: $('pw').value });
+    $('pw').value = '';
+    show('login', false);
+    show('app', true);
+    await api('/api/targets').then((t) => { $('targets').textContent = t.targets.map((x) => x.name).join(' · '); });
+    await refresh();
+  } catch (e) {
+    $('loginMsg').textContent = e.message;
+  }
+};
+$('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('loginBtn').click(); });
+
+$('refresh').onclick = () => refresh().catch((e) => ($('out').textContent = e.message));
+
+$('dry').onclick = () => api('/api/clean', 'POST', { apply: false }).then(renderReport).catch((e) => ($('out').textContent = e.message));
+
+$('clean').onclick = async () => {
+  if (!confirm('Delete the matched old cache and log files now? This cannot be undone.')) return;
+  try {
+    renderReport(await api('/api/clean', 'POST', { apply: true }));
+    await refresh();
+  } catch (e) {
+    $('out').textContent = e.message;
+  }
+};
+
+$('sleep').onclick = async () => {
+  if (!confirm('Put the PC to sleep now? Unsaved work in open programs stays in memory until it wakes.')) return;
+  try {
+    const r = await api('/api/sleep', 'POST', {});
+    $('out').textContent = r.message;
+  } catch (e) {
+    $('out').textContent = e.message;
+  }
+};
+
+$('logout').onclick = async () => {
+  await api('/logout', 'POST', {}).catch(() => {});
+  showLogin();
+};
+
+// Start: check whether we already have a session cookie.
+api('/api/status').then(() => { show('login', false); show('app', true); refresh(); }).catch(showLogin);
+</script>
+</body>
+</html>

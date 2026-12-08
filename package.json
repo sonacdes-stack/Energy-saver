@@ -1,0 +1,14 @@
+{
+  "name": "green-housekeeper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cleans stale caches and logs, and sleeps the PC when it is idle, to save energy and disk wear.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "clean": "node cli.js",
+    "clean:apply": "node cli.js --apply",
+    "wake": "node wake-relay.js"
+  },
+  "license": "UNLICENSED"
+}
